@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>대시보드 · 교수자 AI 역량 자기진단</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<link rel="stylesheet" as="style" crossorigin
+  href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="wrap wide">
+
+  <header class="appbar">
+    <div class="eyebrow" id="eventName">신성대학교 교원 AI 연수</div>
+    <h1>실시간 진단 대시보드</h1>
+    <p>교수자 AI 역량 — 사전 vs 사후 변화 한눈에 보기</p>
+  </header>
+
+  <div class="toolbar">
+    <div class="live"><span class="dot"></span><span id="liveText">실시간 집계</span></div>
+    <span class="muted small" id="updatedAt"></span>
+    <div class="spacer"></div>
+    <span class="muted small">계열</span>
+    <div class="seg" id="groupSeg"></div>
+    <button class="btn-ghost" id="refreshBtn" style="width:auto;padding:9px 16px;border-radius:12px">새로고침</button>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpis" style="margin-bottom:14px">
+    <div class="kpi"><div class="label">사전 응답</div><div class="value" id="kPre">0</div><div class="delta muted">명</div></div>
+    <div class="kpi"><div class="label">사후 응답</div><div class="value" id="kPost">0</div><div class="delta muted">명</div></div>
+    <div class="kpi"><div class="label">사전 평균</div><div class="value" id="kPreAvg">–</div><div class="delta muted">5점 만점</div></div>
+    <div class="kpi"><div class="label">사후 평균 (변화)</div><div class="value" id="kPostAvg">–</div><div class="delta" id="kDelta">–</div></div>
+  </div>
+
+  <div class="grid2">
+    <!-- 레이더 -->
+    <div class="card">
+      <h2>역량 프로파일 (10개 영역)</h2>
+      <canvas id="radar" height="300"></canvas>
+      <div class="legend">
+        <span><i style="background:#94a3b8"></i>사전</span>
+        <span><i style="background:#4338ca"></i>사후</span>
+      </div>
+    </div>
+    <!-- 문항별 막대 -->
+    <div class="card">
+      <h2>문항별 평균 · 사전 vs 사후</h2>
+      <canvas id="bars" height="300"></canvas>
+      <div class="legend">
+        <span><i style="background:#94a3b8"></i>사전</span>
+        <span><i style="background:#4338ca"></i>사후</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 변화폭 순위표 -->
+  <div class="card">
+    <h2>영역별 변화폭 (Δ = 사후 − 사전)</h2>
+    <table class="rank">
+      <thead><tr><th style="width:34px">#</th><th>역량 영역</th><th class="n">사전</th><th class="n">사후</th><th class="n" style="text-align:center">변화</th><th>근거</th></tr></thead>
+      <tbody id="rankBody"></tbody>
+    </table>
+  </div>
+
+  <div id="empty" class="card" style="display:none;text-align:center;padding:40px">
+    <div style="font-size:40px">🗳️</div>
+    <h2 style="justify-content:center">아직 응답이 없습니다</h2>
+    <p class="muted">QR로 설문을 제출하면 이곳에 실시간으로 집계됩니다.</p>
+  </div>
+
+  <p class="foot">설문 페이지: <a id="surveyLink" href="index.html">index.html</a> · 자동 새로고침 <span id="refreshSec"></span>초</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<script>
+document.getElementById('eventName').textContent=CONFIG.EVENT;
+document.getElementById('refreshSec').textContent=CONFIG.DASHBOARD_REFRESH_SEC;
+let currentGroup='전체';
+
+// 계열 세그먼트
+const seg=document.getElementById('groupSeg');
+['전체',...CONFIG.GROUPS].forEach((g,i)=>{
+  const b=document.createElement('button'); b.textContent=g; b.setAttribute('aria-pressed', i===0?'true':'false');
+  b.onclick=()=>{ [...seg.children].forEach(c=>c.setAttribute('aria-pressed','false')); b.setAttribute('aria-pressed','true'); currentGroup=g; render(lastRows); };
+  seg.appendChild(b);
+});
+
+function avgByPhase(rows, phase){
+  const sub=rows.filter(r=>r.phase===phase);
+  return QUESTIONS.map(q=>{
+    const vals=sub.map(r=>Number(r[q.id])).filter(v=>!isNaN(v));
+    return vals.length? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+  });
+}
+function overall(arr){ const v=arr.filter(x=>x!==null); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; }
+const fmt=x=> x===null? '–' : x.toFixed(2);
+
+let radarChart=null, barChart=null, lastRows=[];
+
+function render(rows){
+  lastRows=rows;
+  const filtered = currentGroup==='전체' ? rows : rows.filter(r=>r.group===currentGroup);
+  const preN=filtered.filter(r=>r.phase==='pre').length;
+  const postN=filtered.filter(r=>r.phase==='post').length;
+  const pre=avgByPhase(filtered,'pre'), post=avgByPhase(filtered,'post');
+  const preO=overall(pre), postO=overall(post);
+
+  document.getElementById('empty').style.display = (preN+postN===0)?'block':'none';
+
+  document.getElementById('kPre').textContent=preN;
+  document.getElementById('kPost').textContent=postN;
+  document.getElementById('kPreAvg').textContent=fmt(preO);
+  document.getElementById('kPostAvg').textContent=fmt(postO);
+  const dEl=document.getElementById('kDelta');
+  if(preO!==null && postO!==null){
+    const d=postO-preO;
+    dEl.textContent=(d>=0?'▲ +':'▼ ')+d.toFixed(2);
+    dEl.className='delta '+(d>=0?'up':'down');
+  } else { dEl.textContent='사전·사후 필요'; dEl.className='delta muted'; }
+
+  const labels=QUESTIONS.map(q=>q.short);
+  // 레이더
+  const rd={ labels, datasets:[
+    {label:'사전', data:pre.map(x=>x??0), backgroundColor:'rgba(148,163,184,.18)', borderColor:'#94a3b8', borderWidth:2, pointRadius:2.5, pointBackgroundColor:'#94a3b8'},
+    {label:'사후', data:post.map(x=>x??0), backgroundColor:'rgba(67,56,202,.16)', borderColor:'#4338ca', borderWidth:2.5, pointRadius:2.5, pointBackgroundColor:'#4338ca'},
+  ]};
+  if(radarChart) radarChart.destroy();
+  radarChart=new Chart(document.getElementById('radar'),{type:'radar',data:rd,
+    options:{plugins:{legend:{display:false}},scales:{r:{min:0,max:5,ticks:{stepSize:1,backdropColor:'transparent',color:'#9aa'},pointLabels:{font:{size:11,weight:'600'},color:'#1a1c2e'},grid:{color:'#e6e8f0'}}}}});
+
+  // 막대
+  const bd={ labels, datasets:[
+    {label:'사전', data:pre, backgroundColor:'#94a3b8', borderRadius:5, barPercentage:.7, categoryPercentage:.7},
+    {label:'사후', data:post, backgroundColor:'#4338ca', borderRadius:5, barPercentage:.7, categoryPercentage:.7},
+  ]};
+  if(barChart) barChart.destroy();
+  barChart=new Chart(document.getElementById('bars'),{type:'bar',data:bd,
+    options:{plugins:{legend:{display:false}},scales:{y:{min:0,max:5,ticks:{stepSize:1},grid:{color:'#eef0f5'}},x:{ticks:{font:{size:10}},grid:{display:false}}}}});
+
+  // 순위표 (변화폭 큰 순)
+  const rows2=QUESTIONS.map((q,i)=>({q, pre:pre[i], post:post[i], d:(pre[i]!==null&&post[i]!==null)?post[i]-pre[i]:null}));
+  rows2.sort((a,b)=> (b.d??-99)-(a.d??-99));
+  const tb=document.getElementById('rankBody'); tb.innerHTML='';
+  rows2.forEach((r,i)=>{
+    let pill='<span class="delta-pill zero">–</span>';
+    if(r.d!==null){ const cls=r.d>0?'up':(r.d<0?'down':'zero'); const sign=r.d>0?'+':''; pill=`<span class="delta-pill ${cls}">${sign}${r.d.toFixed(2)}</span>`; }
+    tb.insertAdjacentHTML('beforeend',
+      `<tr><td>${i+1}</td><td>${r.q.icon} ${r.q.short}</td><td class="n">${fmt(r.pre)}</td><td class="n">${fmt(r.post)}</td><td style="text-align:center">${pill}</td><td class="muted small">${r.q.src}</td></tr>`);
+  });
+
+  document.getElementById('updatedAt').textContent='업데이트: '+new Date().toLocaleTimeString('ko-KR');
+}
+
+async function load(){
+  try{
+    const rows=await Store.readAll();
+    document.getElementById('liveText').textContent = HAS_BACKEND? '실시간 집계' : '로컬 데모';
+    render(rows);
+  }catch(e){
+    document.getElementById('liveText').textContent='연결 오류';
+    console.error(e);
+  }
+}
+document.getElementById('refreshBtn').onclick=load;
+load();
+setInterval(load, CONFIG.DASHBOARD_REFRESH_SEC*1000);
+</script>
+</body>
+</html>

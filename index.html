@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>교수자 AI 역량 자기진단</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<link rel="stylesheet" as="style" crossorigin
+  href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 헤더 -->
+  <header class="appbar">
+    <div class="eyebrow" id="eventName">신성대학교 교원 AI 연수</div>
+    <h1 id="title">교수자 AI 역량 자기진단</h1>
+    <p id="subtitle">AI 시대, 나의 교수 역량은 지금 어디에 있을까요?</p>
+  </header>
+
+  <!-- 설문 본문 -->
+  <main id="formView">
+
+    <div class="card">
+      <h2>1. 어느 시점의 진단인가요?</h2>
+      <div class="phase" id="phase">
+        <button data-phase="pre" aria-pressed="false">
+          <span class="t">사전</span><span class="d">연수 시작 전</span>
+        </button>
+        <button data-phase="post" aria-pressed="false">
+          <span class="t">사후</span><span class="d">연수 종료 후</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. 전공 계열 <span class="muted small">(선택 · 익명)</span></h2>
+      <div class="chips" id="groups"></div>
+    </div>
+
+    <!-- 진행률 -->
+    <div class="progress-wrap">
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="progress-label"><span id="progText">0 / 10 문항</span><span class="muted">솔직하게 답해 주세요</span></div>
+    </div>
+
+    <!-- 문항 -->
+    <div id="questions"></div>
+
+    <button class="btn btn-primary" id="submitBtn" disabled>응답 제출하기</button>
+    <p class="muted small" id="modeNote" style="text-align:center;margin-top:10px"></p>
+  </main>
+
+  <!-- 완료 화면 -->
+  <section id="doneView" style="display:none">
+    <div class="card done">
+      <div class="big">🎉</div>
+      <h2>응답이 저장되었습니다</h2>
+      <p class="muted">참여해 주셔서 감사합니다. 아래는 방금 제출한 <b id="donePhase">사전</b> 진단의 내 점수입니다.</p>
+      <div class="scorebar">
+        <div style="flex:1">
+          <div class="muted small">내 평균 (5점 만점)</div>
+          <div class="num"><span id="myScore">0.0</span></div>
+        </div>
+        <canvas id="myRadar" width="170" height="170" style="flex:0 0 auto"></canvas>
+      </div>
+      <p class="muted small" id="topNote"></p>
+      <button class="btn btn-ghost" id="againBtn" style="margin-top:8px">다시 응답하기</button>
+    </div>
+  </section>
+
+  <p class="foot">교안 기반 자기진단 · 결과는 익명으로 집계됩니다</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<script>
+/* ---------- 초기 렌더 ---------- */
+document.getElementById('eventName').textContent = CONFIG.EVENT;
+document.getElementById('title').textContent = CONFIG.TITLE;
+document.getElementById('subtitle').textContent = CONFIG.SUBTITLE;
+document.title = CONFIG.TITLE;
+
+const state = { phase:null, group:null, answers:{} };
+
+// 계열 칩
+const groupsEl = document.getElementById('groups');
+CONFIG.GROUPS.forEach(g=>{
+  const b=document.createElement('button'); b.type='button'; b.textContent=g; b.setAttribute('aria-pressed','false');
+  b.onclick=()=>{
+    const on = b.getAttribute('aria-pressed')==='true';
+    [...groupsEl.children].forEach(c=>c.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed', on?'false':'true');
+    state.group = on?null:g;
+  };
+  groupsEl.appendChild(b);
+});
+
+// 단계 토글
+const phaseEl = document.getElementById('phase');
+[...phaseEl.children].forEach(b=>{
+  b.onclick=()=>{
+    [...phaseEl.children].forEach(c=>c.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true');
+    state.phase=b.dataset.phase; refresh();
+  };
+});
+
+// 문항 렌더
+const qWrap = document.getElementById('questions');
+QUESTIONS.forEach((q,i)=>{
+  const card=document.createElement('div'); card.className='q'; card.id='card_'+q.id;
+  card.innerHTML = `
+    <div class="qhead">
+      <div class="qnum">${i+1}</div>
+      <div class="qtext">${q.icon} ${q.text}<span class="qtag">${q.short}</span></div>
+    </div>
+    <div class="scale" data-q="${q.id}">
+      ${SCALE.map(s=>`<button type="button" data-v="${s.v}"><span class="n">${s.v}</span><span class="l">${s.label}</span></button>`).join('')}
+    </div>`;
+  qWrap.appendChild(card);
+  card.querySelectorAll('.scale button').forEach(btn=>{
+    btn.onclick=()=>{
+      card.querySelectorAll('.scale button').forEach(x=>x.setAttribute('aria-pressed','false'));
+      btn.setAttribute('aria-pressed','true');
+      state.answers[q.id]=Number(btn.dataset.v);
+      card.classList.add('answered');
+      refresh();
+      // 다음 미응답 문항으로 부드럽게 이동
+      const next = QUESTIONS.find(qq=>state.answers[qq.id]===undefined);
+      if(next){ document.getElementById('card_'+next.id)?.scrollIntoView({behavior:'smooth',block:'center'}); }
+    };
+  });
+});
+
+// 모드 안내
+document.getElementById('modeNote').textContent = HAS_BACKEND
+  ? '응답은 실시간으로 안전하게 집계됩니다.'
+  : '⚠ 로컬 데모 모드입니다 (이 기기에만 저장). 실제 집계는 배포가이드 참고.';
+
+function refresh(){
+  const n=Object.keys(state.answers).length;
+  document.getElementById('barFill').style.width=(n/QUESTIONS.length*100)+'%';
+  document.getElementById('progText').textContent=`${n} / ${QUESTIONS.length} 문항`;
+  const ready = state.phase && n===QUESTIONS.length;
+  document.getElementById('submitBtn').disabled=!ready;
+}
+
+/* ---------- 제출 ---------- */
+const submitBtn=document.getElementById('submitBtn');
+submitBtn.onclick=async()=>{
+  if(!state.phase){ alert('상단에서 사전/사후를 먼저 선택해 주세요.'); return; }
+  submitBtn.disabled=true; submitBtn.textContent='저장 중…';
+  const rec={ phase:state.phase, group:state.group||'', ts:new Date().toISOString() };
+  QUESTIONS.forEach(q=>rec[q.id]=state.answers[q.id]);
+  try{
+    await Store.submit(rec);
+    showDone(rec);
+  }catch(e){
+    alert('저장에 실패했습니다. 네트워크를 확인하고 다시 시도해 주세요.\n('+e.message+')');
+    submitBtn.disabled=false; submitBtn.textContent='응답 제출하기';
+  }
+};
+
+let myRadarChart=null;
+function showDone(rec){
+  document.getElementById('formView').style.display='none';
+  document.getElementById('doneView').style.display='block';
+  document.getElementById('donePhase').textContent = rec.phase==='pre'?'사전':'사후';
+  const vals=QUESTIONS.map(q=>rec[q.id]);
+  const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+  document.getElementById('myScore').textContent=avg.toFixed(1);
+  // 가장 높은/낮은 역량 안내
+  const max=Math.max(...vals), min=Math.min(...vals);
+  const strong=QUESTIONS[vals.indexOf(max)].short, weak=QUESTIONS[vals.indexOf(min)].short;
+  document.getElementById('topNote').textContent=`가장 강한 역량: ${strong} · 더 키우고 싶은 역량: ${weak}`;
+  if(myRadarChart) myRadarChart.destroy();
+  myRadarChart=new Chart(document.getElementById('myRadar'),{
+    type:'radar',
+    data:{ labels:QUESTIONS.map(q=>q.short),
+      datasets:[{data:vals, fill:true, backgroundColor:'rgba(67,56,202,.15)', borderColor:'#4338ca', borderWidth:2, pointRadius:2, pointBackgroundColor:'#4338ca'}]},
+    options:{plugins:{legend:{display:false}}, scales:{r:{min:0,max:5,ticks:{display:false,stepSize:1},pointLabels:{font:{size:8}},grid:{color:'#e6e8f0'}}}, responsive:false}
+  });
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+document.getElementById('againBtn').onclick=()=>{
+  state.answers={}; state.phase=null; state.group=null;
+  document.querySelectorAll('.scale button,.phase button,.chips button').forEach(b=>b.setAttribute('aria-pressed','false'));
+  document.querySelectorAll('.q').forEach(c=>c.classList.remove('answered'));
+  document.getElementById('doneView').style.display='none';
+  document.getElementById('formView').style.display='block';
+  refresh(); window.scrollTo({top:0,behavior:'smooth'});
+};
+</script>
+</body>
+</html>

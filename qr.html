@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QR 코드 생성 · 설문 배포</title>
+<link rel="stylesheet" as="style" crossorigin
+  href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .qrbox{text-align:center; padding:24px}
+  #qrcode{display:inline-block; padding:18px; background:#fff; border-radius:18px; border:1px solid var(--line)}
+  .urlin{width:100%; padding:13px 14px; border:1.5px solid var(--line); border-radius:12px; font-size:15px; font-family:inherit}
+  @media print{ .noprint{display:none} body{background:#fff} .appbar{background:#4338ca !important; -webkit-print-color-adjust:exact; print-color-adjust:exact} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="appbar">
+    <div class="eyebrow" id="eventName">신성대학교 교원 AI 연수</div>
+    <h1>설문 QR 코드</h1>
+    <p>아래 QR을 스크린에 띄우거나 인쇄해 배포하세요</p>
+  </header>
+
+  <div class="card noprint">
+    <h2>설문 페이지 주소(URL)</h2>
+    <p class="muted small">호스팅한 설문 페이지(index.html)의 전체 주소를 입력하면 QR이 자동 생성됩니다.</p>
+    <input class="urlin" id="url" placeholder="예) https://내아이디.github.io/ai-survey/index.html" />
+    <div style="display:flex;gap:10px;margin-top:12px">
+      <button class="btn btn-primary" id="genBtn" style="flex:1">QR 생성</button>
+      <button class="btn btn-ghost" id="printBtn" style="flex:0 0 auto;width:auto;padding:14px 18px">인쇄</button>
+    </div>
+  </div>
+
+  <div class="card qrbox">
+    <div id="qrcode"></div>
+    <p class="muted" id="urlShow" style="margin-top:14px;word-break:break-all"></p>
+    <p style="font-weight:700;margin-top:4px">📱 휴대폰 카메라로 스캔하세요</p>
+  </div>
+
+  <p class="foot noprint">집계는 <a href="dashboard.html">대시보드</a>에서 실시간 확인</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script>
+document.getElementById('eventName').textContent=CONFIG.EVENT;
+const box=document.getElementById('qrcode');
+let qr=null;
+function gen(url){
+  box.innerHTML='';
+  qr=new QRCode(box,{text:url,width:240,height:240,colorDark:'#1a1c2e',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+  document.getElementById('urlShow').textContent=url;
+}
+// 기본값: 같은 폴더의 index.html 절대주소 추정
+const guess = location.href.replace(/qr\.html.*$/,'index.html');
+document.getElementById('url').value = guess;
+gen(guess);
+document.getElementById('genBtn').onclick=()=>{ const u=document.getElementById('url').value.trim(); if(u) gen(u); };
+document.getElementById('printBtn').onclick=()=>window.print();
+</script>
+</body>
+</html>
